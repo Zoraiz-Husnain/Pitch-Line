@@ -1,0 +1,11 @@
+supervision
+ultralytics
+trackers
+tqdm
+opencv-python
+numpy
+streamlit
+requests
+fastapi
+uvicorn
+python-multipart
