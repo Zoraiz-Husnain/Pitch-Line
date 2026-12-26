@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PitchLine — Explainable Local Football Video Analysis | CS325 SWE</title>
+  <meta name="description" content="PitchLine is an explainable local football video analysis and tactical intelligence workstation built for CS325 Software Engineering." />
+  <style>
+    :root {
+      --turf-deep: #0b291d;
+      --turf-a: #0f3626;
+      --turf-b: #13412e;
+      --card: rgba(18, 63, 45, 0.88);
+      --card-dark: rgba(11, 41, 29, 0.92);
+      --border: rgba(74, 160, 122, 0.36);
+      --border-strong: rgba(246, 184, 76, 0.72);
+      --amber: #f6b84c;
+      --amber-soft: rgba(246, 184, 76, 0.14);
+      --emerald-pill: rgba(34, 118, 84, 0.55);
+      --white: #ffffff;
+      --mint: #d3eee0;
+      --muted: #9ac5b0;
+      --radius: 18px;
+      --shadow: 0 18px 44px rgba(4, 18, 12, 0.38);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: "Calibri", "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--white);
+      background:
+        repeating-linear-gradient(
+          90deg,
+          var(--turf-a) 0px,
+          var(--turf-a) 120px,
+          var(--turf-b) 120px,
+          var(--turf-b) 240px
+        );
+      background-attachment: fixed;
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+
+    /* Subtle pitch chalk lines overlay */
+    .pitch-lines {
+      position: fixed;
+      inset: 22px;
+      border: 2px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .pitch-lines::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .pitch-lines::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 220px;
+      height: 220px;
+      transform: translate(-50%, -50%);
+      border: 2px solid rgba(255, 255, 255, 0.06);
+      border-radius: 50%;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(9, 34, 24, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--white);
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: 0.01em;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #1d7a55, #0f4c34);
+      border: 1.5px solid var(--amber);
+      display: grid;
+      place-items: center;
+      font-size: 1rem;
+      color: var(--amber);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      color: var(--mint);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.95rem;
+      transition: color 150ms ease;
+    }
+    .nav-links a:hover { color: var(--amber); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.96rem;
+      text-decoration: none;
+      border: 1.5px solid transparent;
+      transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+      cursor: pointer;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--amber);
+      color: #10261c;
+    }
+    .btn-primary:hover { background: #ffc864; }
+    .btn-secondary {
+      background: var(--emerald-pill);
+      color: var(--white);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--amber); }
+
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 36px 24px 80px;
+    }
+
+    section { margin-bottom: 64px; }
+
+    .pill {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: var(--emerald-pill);
+      color: var(--amber);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .hero {
+      background: linear-gradient(145deg, rgba(16, 58, 41, 0.94), rgba(10, 38, 27, 0.94));
+      border: 1.5px solid var(--border);
+      border-radius: 26px;
+      padding: 46px 42px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(2.4rem, 5vw, 3.8rem);
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+    }
+    .hero-sub {
+      font-size: clamp(1.1rem, 2vw, 1.38rem);
+      color: var(--mint);
+      max-width: 780px;
+      margin: 0 0 24px;
+      font-weight: 600;
+    }
+    .hero-bar {
+      width: 92px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--amber);
+      margin-bottom: 24px;
+    }
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 30px;
+    }
+
+    .team-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      margin-top: 8px;
+    }
+    .team-box {
+      background: var(--card-dark);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 20px;
+    }
+    .team-box.highlight { border-color: var(--border-strong); }
+    .team-label {
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--amber);
+      margin-bottom: 4px;
+    }
+    .team-name {
+      font-size: 1.18rem;
+      font-weight: 800;
+      color: var(--white);
+    }
+    .team-meta {
+      font-size: 0.92rem;
+      color: var(--mint);
+      margin-top: 2px;
+    }
+
+    .section-head {
+      margin-bottom: 22px;
+    }
+    .section-head h2 {
+      margin: 0 0 6px;
+      font-size: clamp(1.65rem, 3vw, 2.2rem);
+      line-height: 1.18;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--mint);
+      font-size: 1.05rem;
+      max-width: 780px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+    .card.amber { border-color: var(--border-strong); }
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 1.24rem;
+      color: var(--white);
+    }
+    .card p {
+      margin: 0;
+      color: var(--mint);
+      font-size: 0.98rem;
+    }
+    .card ul {
+      margin: 12px 0 0;
+      padding-left: 18px;
+      color: var(--mint);
+    }
+    .card li { margin-bottom: 8px; }
+    .card li strong { color: var(--white); }
+
+    .video-shell {
+      background: var(--card-dark);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .video-shell video {
+      width: 100%;
+      display: block;
+      border-radius: 14px;
+      background: #061710;
+      aspect-ratio: 16 / 9;
+    }
+    .video-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+      color: var(--mint);
+      font-size: 0.95rem;
+    }
+
+    .feature-card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+    }
+    .feature-card img {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #0c2c1f;
+      border-bottom: 1px solid var(--border);
+    }
+    .feature-body {
+      padding: 20px 22px 22px;
+      flex: 1;
+    }
+    .feature-owner {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid rgba(246, 184, 76, 0.35);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .feature-body h3 {
+      margin: 0 0 8px;
+      font-size: 1.18rem;
+    }
+    .feature-body p {
+      margin: 0;
+      color: var(--mint);
+      font-size: 0.95rem;
+    }
+
+    .arch-badge {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--amber);
+      margin-bottom: 8px;
+    }
+    code {
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: 0.88em;
+      background: rgba(8, 30, 21, 0.85);
+      color: #ffd37e;
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .tech-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .tech-chip {
+      background: var(--card-dark);
+      border: 1px solid var(--border);
+      color: var(--white);
+      font-weight: 700;
+      font-size: 0.92rem;
+      padding: 8px 14px;
+      border-radius: 999px;
+    }
+    .tech-chip span { color: var(--amber); margin-right: 6px; }
+
+    .pipeline-flow {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+    .pipe-step {
+      background: var(--card-dark);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .pipe-num {
+      color: var(--amber);
+      font-weight: 800;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .pipe-title {
+      font-weight: 800;
+      font-size: 1.05rem;
+      margin: 4px 0 6px;
+    }
+    .pipe-desc {
+      color: var(--mint);
+      font-size: 0.9rem;
+      margin: 0;
+    }
+
+    footer {
+      text-align: center;
+      padding: 28px 20px 44px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      position: relative;
+      z-index: 1;
+    }
+    footer a {
+      color: var(--amber);
+      font-weight: 700;
+      text-decoration: none;
+    }
+    footer a:hover { text-decoration: underline; }
+
+    @media (max-width: 640px) {
+      .hero { padding: 28px 22px; }
+      .nav-links { gap: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="pitch-lines" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark">PL</span>
+        <span>PitchLine</span>
+      </a>
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#overview">Overview</a>
+        <a href="#walkthrough">Walkthrough Video</a>
+        <a href="#features">Functionalities</a>
+        <a href="#ai-architecture">Subagents, RAG &amp; Tools</a>
+        <a href="#tech-stack">Tech &amp; Models</a>
+        <a class="btn btn-primary" href="https://github.com/Zoraiz-Husnain/Pitch-Line" target="_blank" rel="noopener noreferrer">
+          GitHub Repository ↗
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO: PROJECT TITLE & TEAM MEMBERS -->
+    <section class="hero">
+      <span class="pill">CS325 Software Engineering · Project Showcase</span>
+      <h1>PitchLine</h1>
+      <p class="hero-sub">
+        Explainable Local Football Video Analysis &amp; Tactical Intelligence Workstation — transforming match footage into player tracking, 2D tactical radar, Voronoi pitch control, spatial heatmaps, multi-agent reports, and voice-driven local AI Q&amp;A.
+      </p>
+      <div class="hero-bar"></div>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#walkthrough">▶ Watch Video Walkthrough (&lt; 2 min)</a>
+        <a class="btn btn-secondary" href="https://github.com/Zoraiz-Husnain/Pitch-Line" target="_blank" rel="noopener noreferrer">
+          View Source Code on GitHub ↗
+        </a>
+        <a class="btn btn-secondary" href="#ai-architecture">Explore Subagents, RAG &amp; Tools</a>
+      </div>
+
+      <div class="team-strip">
+        <div class="team-box">
+          <div class="team-label">Team Member 1</div>
+          <div class="team-name">Farzeen Fatima</div>
+          <div class="team-meta">Reg: 2024171 · Subagent 1, Home, Setup, Video Player &amp; Timeline</div>
+        </div>
+        <div class="team-box">
+          <div class="team-label">Team Member 2</div>
+          <div class="team-name">Zoraiz Husnain</div>
+          <div class="team-meta">Reg: 2024498 · Subagent 2, 2D Radar, Heatmaps &amp; Voice AI</div>
+        </div>
+        <div class="team-box highlight">
+          <div class="team-label">Course &amp; Instructor</div>
+          <div class="team-name">Dr. Farah Saeed</div>
+          <div class="team-meta">CS325 Software Engineering · 84 Automated Tests Passing</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROJECT DESCRIPTION -->
+    <section id="overview">
+      <div class="section-head">
+        <span class="pill">Project Description</span>
+        <h2>What is PitchLine?</h2>
+        <p>
+          An affordable, privacy-first local desktop workstation that gives coaches, analysts, and students transparent match breakdown without cloud fees or black-box hallucinations.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>The Problem We Solve</h3>
+          <p>
+            Professional optical tracking platforms (Hudl, Wyscout) are locked behind steep subscription fees, while cloud video tools require uploading large match files and often output unverified black-box statistics.
+          </p>
+          <ul>
+            <li><strong>100% Local Processing:</strong> Runs completely on a laptop with SQLite persistence and local Ollama AI.</li>
+            <li><strong>Explainable by Design:</strong> Strictly separates measured computer-vision tracks from derived estimates and LLM narration.</li>
+            <li><strong>Honest Guardrails:</strong> Never fabricates goals, shots, fouls, or player identities; candidate moments require human review.</li>
+          </ul>
+        </div>
+
+        <div class="card amber">
+          <h3>End-to-End Local Pipeline</h3>
+          <div class="pipeline-flow">
+            <div class="pipe-step">
+              <div class="pipe-num">Stage 1</div>
+              <div class="pipe-title">Video Input</div>
+              <p class="pipe-desc">Local clip or drag-drop MP4/MOV/AVI with stream validation.</p>
+            </div>
+            <div class="pipe-step">
+              <div class="pipe-num">Stage 2</div>
+              <div class="pipe-title">YOLO11 + Trackers</div>
+              <p class="pipe-desc">BoT-SORT player tracking &amp; ByteTrack ball filtering.</p>
+            </div>
+            <div class="pipe-step">
+              <div class="pipe-num">Stage 3</div>
+              <div class="pipe-title">Metrics &amp; Tactics</div>
+              <p class="pipe-desc">Team clustering, 2D radar, Voronoi control &amp; heatmaps.</p>
+            </div>
+            <div class="pipe-step">
+              <div class="pipe-num">Stage 4</div>
+              <div class="pipe-title">2 Subagents + RAG AI</div>
+              <p class="pipe-desc">Multi-agent reports &amp; Voice Ask AI via local Ollama.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2-MINUTE VIDEO WALKTHROUGH -->
+    <section id="walkthrough">
+      <div class="section-head">
+        <span class="pill">Video Walkthrough</span>
+        <h2>Project Walkthrough (&lt; 2 Minutes)</h2>
+        <p>
+          A concise ~75-second guided tour of PitchLine — including live YOLO11 + BoT-SORT tracked football footage, 2D tactical radar, heatmaps, multi-agent reports, and Voice Ask AI.
+        </p>
+      </div>
+
+      <div class="video-shell">
+        <video controls preload="metadata" poster="screenshots/home.png">
+          <source src="walkthrough.mp4" type="video/mp4" />
+          Your browser does not support HTML5 video playback.
+          <a href="walkthrough.mp4">Download the walkthrough MP4</a>.
+        </video>
+        <div class="video-caption">
+          <span><strong>Duration:</strong> ~75 seconds (1280×720 H.264) · Covers all core PitchLine functionalities</span>
+          <a class="btn btn-secondary" href="walkthrough.mp4" download>Download MP4</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROJECT FUNCTIONALITIES + SCREENSHOTS -->
+    <section id="features">
+      <div class="section-head">
+        <span class="pill">Project Functionalities</span>
+        <h2>Interactive Coaching &amp; Analysis Workspace</h2>
+        <p>
+          Every screenshot below is captured live from the PitchLine desktop application.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <article class="feature-card">
+          <img src="screenshots/home.png" alt="PitchLine Home Workstation and Pitch Theme Studio" loading="lazy" />
+          <div class="feature-body">
+            <span class="feature-owner">Farzeen Fatima · Home &amp; Themes</span>
+            <h3>One-Click Desktop App &amp; Pitch Theme Studio</h3>
+            <p>Launches as a native desktop window with live readiness checks (YOLO11 weights, local Ollama, SQLite jobs), Daylight/Dark/System themes, and cursor-reactive stadium turf.</p>
+          </div>
+        </article>
+
+        <article class="feature-card">
+          <img src="screenshots/new_analysis.png" alt="PitchLine Guided 4-Step Analysis Setup" loading="lazy" />
+          <div class="feature-body">
+            <span class="feature-owner">Farzeen Fatima · Analysis Setup</span>
+            <h3>Guided 4-Step Setup &amp; Background Worker</h3>
+            <p>Pick a local clip or drag-and-drop MP4/MOV/AVI/MKV, select Quick / Balanced / Detailed profiles with sampled-frame estimates, and monitor live progress, ETA, cancel, and retry.</p>
+          </div>
+        </article>
+
+        <article class="feature-card">
+          <img src="screenshots/workspace.png" alt="Synced Video Player and Pitch-Line Evidence Timeline" loading="lazy" />
+          <div class="feature-body">
+            <span class="feature-owner">Farzeen Fatima · Video &amp; Timeline</span>
+            <h3>Synced Video Player &amp; Evidence Timeline</h3>
+            <p>Smoothly interpolates tracking boxes onto an HTML5 canvas synced to playback, supports frame stepping (-1/+1 frame) and speed controls, plus clickable ball/movement evidence markers.</p>
+          </div>
+        </article>
+
+        <article class="feature-card">
+          <img src="screenshots/tactics.png" alt="2D Tactical Radar and Voronoi Pitch Control" loading="lazy" />
+          <div class="feature-body">
+            <span class="feature-owner">Zoraiz Husnain · Tactical Radar</span>
+            <h3>2D Tactical Radar, Voronoi Control &amp; Physical Stats</h3>
+            <p>Clusters Team A, Team B, and referees by jersey color, projects players onto a synced 105m × 68m radar, renders live/average Voronoi pitch control, and estimates possession, distance (m), and speed (km/h).</p>
+          </div>
+        </article>
+
+        <article class="feature-card">
+          <img src="screenshots/heatmap.png" alt="Interactive 2D Spatial Detection Heatmap" loading="lazy" />
+          <div class="feature-body">
+            <span class="feature-owner">Zoraiz Husnain · Spatial Heatmaps</span>
+            <h3>Interactive 2D Spatial Detection Heatmaps</h3>
+            <p>Explore smooth Gaussian or discrete grid density across all players, a single visual track, or ball detections — overlay movement paths and click any hotspot to seek the video.</p>
+          </div>
+        </article>
+
+        <article class="feature-card">
+          <img src="screenshots/players.png" alt="Visual Track Explorer and Ball Visibility" loading="lazy" />
+          <div class="feature-body">
+            <span class="feature-owner">Farzeen Fatima · Tracks &amp; Ball</span>
+            <h3>Visual Track Explorer, Ball Gaps &amp; Evidence Events</h3>
+            <p>Sort and filter tracks by pixel movement, samples, or confidence with quality badges and first/last-seen video jumps, alongside dedicated ball gap intervals and evidence-only events.</p>
+          </div>
+        </article>
+
+        <article class="feature-card">
+          <img src="screenshots/reports.png" alt="Two-Subagent Reports Pipeline" loading="lazy" />
+          <div class="feature-body">
+            <span class="feature-owner">Farzeen &amp; Zoraiz · 2 Subagents &amp; Exports</span>
+            <h3>Two-Subagent Reports &amp; Human-in-the-Loop Review</h3>
+            <p>Displays Subagent 1 (Match Analysis) and Subagent 2 (Highlights &amp; Report) side-by-side with optional Ollama narration, highlight approval workflow, and JSON/CSV/Markdown/MP4 exports.</p>
+          </div>
+        </article>
+
+        <article class="feature-card">
+          <img src="screenshots/ask_ai.png" alt="Voice-Driven Ask AI Chat Window" loading="lazy" />
+          <div class="feature-body">
+            <span class="feature-owner">Zoraiz Husnain · Voice Ask AI</span>
+            <h3>Voice-Driven Ask AI Chat Window</h3>
+            <p>Click <strong>Dictate</strong> to speak a question; PitchLine auto-submits it to local Ollama (or offline deterministic fallback) grounded strictly in retrieved metrics JSON and speaks the reply back aloud.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- CS325 AI ARCHITECTURE: SUBAGENTS, TOOL CALLING, RAG, MCP, SKILLS, CHAT -->
+    <section id="ai-architecture">
+      <div class="section-head">
+        <span class="pill">AI &amp; Agent Architecture</span>
+        <h2>Subagents, Tool Calling, RAG Pipeline, MCP &amp; Skills</h2>
+        <p>
+          How PitchLine integrates multi-agent orchestration, structured tool execution, retrieval-augmented grounding, modular protocols, and engineering skills.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card amber">
+          <span class="arch-badge">01 · Subagents</span>
+          <h3>Orchestrator + 2 Specialized Subagents</h3>
+          <p>
+            <code>run_agents_from_metrics()</code> orchestrates two dedicated subagents in <code>pitchline/agents_engine.py</code>, surfaced side-by-side in the Reports UI:
+          </p>
+          <ul>
+            <li><strong>Subagent 1 (Farzeen) — Match Analysis Agent:</strong> Inspects tracks, duration, ball visibility &amp; peak movement to build measured evidence.</li>
+            <li><strong>Subagent 2 (Zoraiz) — Highlights &amp; Report Agent:</strong> Consumes Subagent 1 + metrics to rank candidate moments &amp; draft the coaching brief.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="arch-badge">02 · RAG Pipeline</span>
+          <h3>Metrics-Grounded Retrieval-Augmented Generation</h3>
+          <p>
+            Instead of passing raw video or ungrounded prompts to the LLM, PitchLine runs a structured local RAG flow:
+          </p>
+          <ul>
+            <li><strong>Persist &amp; Index:</strong> Tracking frames, metrics, ball intervals, and highlights are stored in SQLite + versioned JSON artifacts.</li>
+            <li><strong>Retrieve &amp; Ground:</strong> <code>_compact_match_context()</code> retrieves top-10 tracks, visible ball windows, and candidate moments, injecting them via <code>build_qa_prompt()</code> into Ollama <code>qwen2.5:0.5b</code>.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="arch-badge">03 · Tool Calling</span>
+          <h3>Structured Analytical Tool Execution</h3>
+          <p>
+            The backend and chat pipeline execute typed Python/FastAPI tools before generating user-facing answers:
+          </p>
+          <ul>
+            <li><strong>Vision &amp; Analytics Tools:</strong> <code>calculate_metrics</code>, <code>compute_tactical_analysis</code>, <code>build_heatmap</code>, <code>build_ball_summary</code>, and <code>build_evidence_events</code>.</li>
+            <li><strong>API Tool Endpoints:</strong> Typed FastAPI routes (<code>/analysis</code>, <code>/tactics</code>, <code>/heatmap</code>, <code>/chat</code>) validate inputs with Pydantic and fall back deterministically if Ollama is offline.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="arch-badge">04 · Chat Window &amp; Voice</span>
+          <h3>Interactive Voice-Enabled Ask AI</h3>
+          <p>
+            Built directly into the Analysis Workspace (<code>POST /api/jobs/{id}/chat</code>):
+          </p>
+          <ul>
+            <li><strong>Multi-turn Chat:</strong> Starter prompts, live conversation history, and transparent provider/fallback badges.</li>
+            <li><strong>Hands-Free Voice:</strong> Browser Web Speech API dictation (<code>Dictate</code>) auto-sends spoken questions and reads replies aloud (<code>Voice replies on/off</code>).</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="arch-badge">05 · MCP (Model Context Protocol)</span>
+          <h3>Structured Context &amp; Tool Contracts</h3>
+          <p>
+            PitchLine is structured around clean JSON-schema tool boundaries compatible with MCP-style server/client separation:
+          </p>
+          <ul>
+            <li><strong>Decoupled Tool Surface:</strong> Every analytics, tracking, and reporting capability is exposed as a stateless, schema-validated JSON endpoint with zero UI coupling.</li>
+            <li><strong>Agentic Dev Workflow:</strong> MCP tooling and local REST health/inspection contracts streamline testing, verification, and future external MCP server wrapping.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="arch-badge">06 · Skills</span>
+          <h3>Reusable Engineering &amp; Domain Skills</h3>
+          <p>
+            Modular skills guided both PitchLine's interface polish and its analytical reliability:
+          </p>
+          <ul>
+            <li><strong>Workspace UI Skill (<code>unslop</code>):</strong> Applied to refine spacing, typography, stadium turf styling, contrast, and readable evidence formatting across the React workspace.</li>
+            <li><strong>Domain &amp; Quality Skills:</strong> Strict grounding rules (never hallucinating goals/identities) and minimal, test-verified code architecture (84 automated tests).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOOLS, TECHNOLOGIES & AI MODELS -->
+    <section id="tech-stack">
+      <div class="section-head">
+        <span class="pill">Stack &amp; Models</span>
+        <h2>Tools, Technologies &amp; AI Models Used</h2>
+        <p>
+          100% open-source, local-first stack verified with 76 Python pytest tests and 8 React/Vitest UI &amp; voice tests.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>AI &amp; Computer Vision Models</h3>
+          <div class="tech-wrap">
+            <span class="tech-chip"><span>●</span>Ultralytics YOLO11 (Object Detection)</span>
+            <span class="tech-chip"><span>●</span>BoT-SORT (Camera-Compensated Player Tracking)</span>
+            <span class="tech-chip"><span>●</span>ByteTrack (Sports-Ball Tracking)</span>
+            <span class="tech-chip"><span>●</span>Ollama · qwen2.5:0.5b (Local LLM)</span>
+            <span class="tech-chip"><span>●</span>K-Means Shirt-Color Clustering</span>
+            <span class="tech-chip"><span>●</span>Voronoi Spatial Pitch Control</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Application Frameworks &amp; Tools</h3>
+          <div class="tech-wrap">
+            <span class="tech-chip"><span>●</span>Python 3.11 + FastAPI + Uvicorn</span>
+            <span class="tech-chip"><span>●</span>OpenCV + Supervision + NumPy</span>
+            <span class="tech-chip"><span>●</span>SQLite v3 + Versioned JSON Schemas</span>
+            <span class="tech-chip"><span>●</span>React 19 + TypeScript + Vite</span>
+            <span class="tech-chip"><span>●</span>Recharts + HTML5 Canvas</span>
+            <span class="tech-chip"><span>●</span>Web Speech API (STT + TTS)</span>
+            <span class="tech-chip"><span>●</span>Pytest (76) + Vitest (8) + ESLint</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p style="margin: 0 0 8px; color: var(--white); font-weight: 800; font-size: 1.05rem;">
+      PitchLine · CS325 Software Engineering Project
+    </p>
+    <p style="margin: 0 0 10px;">
+      Built by <strong>Farzeen Fatima (2024171)</strong> &amp; <strong>Zoraiz Husnain (2024498)</strong> · Submitted to <strong>Dr. Farah Saeed</strong>
+    </p>
+    <p style="margin: 0;">
+      <a href="https://github.com/Zoraiz-Husnain/Pitch-Line" target="_blank" rel="noopener noreferrer">
+        github.com/Zoraiz-Husnain/Pitch-Line ↗
+      </a>
+    </p>
+  </footer>
+</body>
+</html>

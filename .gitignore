@@ -17,6 +17,7 @@ runtime/
 
 # Large media & model weights (download or supply locally)
 *.mp4
+!docs/walkthrough.mp4
 *.mov
 *.avi
 *.mkv
